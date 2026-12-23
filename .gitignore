@@ -1,0 +1,38 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# env files
+.env
+.env*.local
+
+# drizzle
+/drizzle/
+
+# downloaded source archive (kept out of the repo)
+google_drive/
+
+# local working files for sample generation / image sourcing
+samples_src/
+image-search/
+
+# typescript
+*.tsbuildinfo
