@@ -1,115 +1,188 @@
-# Shiftface — Face Swap Studio
+<div align="center">
 
-Private image and video face swaps that run **entirely on your device**. A
-Next.js 16 (App Router) application that uses MediaPipe Face Landmarker (WASM,
-in-browser) for detection/tracking, a custom canvas blending engine for the
-swap itself, and PostgreSQL for cross-session job progress.
+# Shiftface
 
-```
-Source face ─┐
-             ├─► detect (MediaPipe WASM) ─► pair faces ─► blend ─► PNG / H.264 MP4
-Target ──────┘         ▲                        │
-                       └── progress ── /api/jobs ── PostgreSQL
-```
+**A private, on-device face-swapping studio for images and video**
 
-## Features
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![MediaPipe](https://img.shields.io/badge/MediaPipe-Face%20Landmarker-EE8C3D)](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)
 
-- **Image mode** — upload a source portrait and a target photo, auto-pair all
-  detected faces (up to 64 per image), preview, compare slider, download PNG.
-- **Video mode** — decode H.264 MP4 in the browser, per-frame face detection
-  *and* temporal tracking, frame-by-frame progress with pause/resume/cancel,
-  re-encode the swapped video (WebCodecs) with audio preserved and verified.
-- **Advanced settings** — quality, identity, expression, blend, lighting,
-  detail, stability and occlusion sliders; manual "Find face" region picker;
+Upload a portrait and a target photo or video — Shiftface detects every face,
+pairs them, blends the identities and exports the result. All inference and
+rendering happen **entirely in your browser**; the server only serves static
+assets and records job progress.
+
+</div>
+
+---
+
+## Highlights
+
+- **Image mode** — auto-detect and pair up to 64 faces per image, preview the
+  result with an A/B compare slider, export as PNG.
+- **Video mode** — decode H.264 MP4 with `mediabunny` + WebCodecs, track faces
+  across frames with temporal smoothing, pause / resume / cancel, and re-encode
+  the swapped video with audio preserved and verified.
+- **Studio-grade controls** — sliders for quality, identity, expression,
+  blend, lighting, detail, stability and occlusion; manual region picker;
   per-frame pairing overrides; mask view.
-- **Projects** — sessions persist to IndexedDB and restore automatically;
-  job state (`Analyzing / Processing / Completed / Cancelled / Failed /
-  Paused / Verifying`) is mirrored to PostgreSQL through the jobs API.
-- **Sample library** — one-click source faces, target scenes and two-second
-  animated video samples with a test tone.
+- **Session persistence** — projects autosave to IndexedDB; job state is
+  mirrored to PostgreSQL so progress survives a refresh or reconnect.
+- **Sample library** — one-click portraits, scenes and two-second animated
+  clips (with test tone) so the app is usable immediately.
+- **Privacy by design** — no image, video or embedding ever leaves the device.
 
-## Tech stack
+## Architecture
 
-| Layer      | Choice |
-|------------|--------|
-| Framework  | Next.js 16.4.6 (App Router, Turbopack) + React 19 |
-| Language   | TypeScript 5.9 (strict) |
-| Styling    | Tailwind CSS 4 |
-| Database   | PostgreSQL + Drizzle ORM (`swap_jobs` table) |
-| ML (client)| `@mediapipe/tasks-vision` Face Landmarker (WASM) |
-| Video I/O  | `mediabunny` (demux/mux) + WebCodecs |
-| Storage    | `idb-keyval` (IndexedDB) |
-| Lint/Test  | ESLint 9 (eslint-config-next), Playwright E2E |
+```mermaid
+flowchart LR
+    subgraph Browser["Browser (all inference)"]
+        UI["Next.js UI<br/>page.tsx · preview.tsx"]
+        MP["MediaPipe Face Landmarker<br/>WASM + face.task"]
+        ENG["Blending engine<br/>engine.ts"]
+        VID["Video pipeline<br/>mediabunny · WebCodecs"]
+        IDB[(IndexedDB<br/>projects · tracks · frames)]
+        UI --> MP --> ENG
+        UI --> VID --> ENG
+        UI <--> IDB
+    end
 
-## Prerequisites
+    subgraph Server["Next.js server"]
+        API["/api/health<br/>/api/jobs"]
+        DB[("PostgreSQL<br/>swap_jobs")]
+        API <--> DB
+    end
 
-- Node.js ≥ 20 (verified on Node 22)
-- PostgreSQL ≥ 14 (any server; connection string is configurable)
+    UI -- "job progress (state · frame · total)" --> API
+    UI -- "static assets: wasm · model · samples" --- UI
+```
 
-## Setup
+| Layer | Responsibility |
+|---|---|
+| `src/app/page.tsx` | Studio shell — uploads, pairing, settings, job control |
+| `src/app/preview.tsx` | Stage, compare slider, timeline transport, export |
+| `src/app/engine.ts` | Face detection, landmark math, identity blending |
+| `src/app/video.ts` | Frame analysis, tracking, checkpointing, re-encode |
+| `src/app/api/*` | Health probe and job-progress CRUD |
+| `src/db/*` | Drizzle schema and PostgreSQL pool |
+
+## Getting started
+
+### Prerequisites
+
+- **Node.js ≥ 20** (verified on Node 22)
+- **PostgreSQL ≥ 14**
+
+### Installation
 
 ```bash
-# 1. install dependencies
+git clone https://github.com/samirahmed007/Siftface.git
+cd Siftface
 npm install
+```
 
-# 2. configure the database (defaults shown)
+### Configuration
+
+```bash
 cp .env.example .env
-# DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db
+```
 
-# 3. create the database and apply the schema
-createdb app_db                       # or: psql -c 'CREATE DATABASE app_db;'
-npx drizzle-kit push
+| Variable | Default | Description |
+|---|---|---|
+| `DATABASE_URL` | `postgresql://postgres:postgres@127.0.0.1:5432/app_db` | PostgreSQL connection string used by the jobs API |
 
-# 4. run
-npm run dev        # development → http://localhost:3000
-# or
-npm run build && npm start   # production
+### Database
+
+```bash
+createdb app_db            # or: psql -c 'CREATE DATABASE app_db;'
+npx drizzle-kit push       # creates the swap_jobs table
+```
+
+### Run
+
+```bash
+npm run dev                # development → http://localhost:3000
+```
+
+```bash
+npm run build              # production build
+npm start                  # serve the production build
 ```
 
 ## Scripts
 
-| Command | Purpose |
-|---------|---------|
-| `npm run dev` | Start dev server |
-| `npm run build` | Production build |
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm run build` | Create an optimized production build |
 | `npm start` | Serve the production build |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | `tsc --noEmit` |
-| `node e2e/verify.cjs` | Full browser E2E (server must be running) |
+| `npm run lint` | Run ESLint over the project |
+| `npm run typecheck` | Type-check with `tsc --noEmit` |
+| `node e2e/verify.cjs` | Run the end-to-end browser suite (server must be running) |
 
-## Assets in `public/`
+## API
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/api/health` | Liveness probe — `{"ok":true}` when the database responds |
+| `POST` | `/api/jobs` | Create or update a job (`id`, `state`, `frame`, `total`) |
+| `GET` | `/api/jobs?id=` | Fetch a job by UUID (`400` on malformed ids) |
+| `DELETE` | `/api/jobs?id=` | Remove a job (`204`) |
+
+Valid job states: `Analyzing · Processing · Completed · Cancelled · Failed · Paused · Verifying`
+
+## Project structure
+
+```
+Siftface/
+├── public/
+│   ├── wasm/                  # MediaPipe runtime (loader + WASM, matched build)
+│   ├── face.task              # MediaPipe face-landmarker model
+│   ├── face0-5.jpg            # Sample source portraits
+│   ├── scene0-5.jpg           # Sample target scenes
+│   ├── clip0-5.mp4            # Sample video clips (2 s, 720p30, test tone)
+│   └── mesh.jpg               # Empty-stage artwork
+├── src/
+│   ├── app/
+│   │   ├── page.tsx           # Studio shell
+│   │   ├── preview.tsx        # Stage / timeline / export
+│   │   ├── engine.ts          # Detection + blending engine
+│   │   ├── video.ts           # Frame analysis + re-encode pipeline
+│   │   └── api/               # health + jobs routes
+│   └── db/                    # Drizzle schema and pool
+├── e2e/verify.cjs             # Playwright end-to-end suite
+├── drizzle.config.json
+└── .env.example
+```
+
+## Testing & verification
+
+The repository ships with a full end-to-end suite that exercises the real
+stack against a running server:
+
+```bash
+node e2e/verify.cjs
+```
+
+It drives headless Chromium (`playwright` + `@sparticuz/chromium`) through
+eight checks — page mount with all sample assets loading, MediaPipe face
+detection on upload, an image swap to PNG, job rows persisted to PostgreSQL,
+60-frame video analysis, an H.264 video re-encode, result-blob capture and
+pixel-diff proof that only face regions changed — asserting **zero page errors
+and zero console errors**.
+
+Last verification (2026-12-22): **8/8 passed**, `typecheck` clean, production
+build clean.
+
+## Asset provenance
 
 | Path | Source |
-|------|--------|
-| `wasm/vision_wasm_*.js/.wasm` | Copied from `node_modules/@mediapipe/tasks-vision/wasm` (loader + binary must come from the same build) |
-| `face.task` | MediaPipe `face_landmarker.task` float16 v1 — sha256 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`, the canonical model referenced by `engine.ts` |
-| `face0-5.jpg`, `scene0-5.jpg` | Sample portraits/scenes for the one-click sample rows |
-| `clip0-5.mp4` | Two-second animated sample clips (720p30 H.264 + 440 Hz test tone) |
-| `mesh.jpg` | Decorative artwork for the empty preview stage |
-
-> The face-swap engine runs fully client-side — no image or video ever leaves
-> the browser. The server only serves assets and records job progress.
-
-## Verification (2026-12-22)
-
-Performed on a clean checkout of this repository:
-
-- `npm run typecheck` — ✅ clean
-- `npm run build` — ✅ Next.js production build succeeds
-- `npm run lint` — vendored `public/**` assets ignored; remaining findings are
-  pre-existing React Compiler-rule notes in `page.tsx`/`preview.tsx`
-  (`set-state-in-effect`, `purity`) plus `<img>` warnings — no build impact
-- API — ✅ `/api/health` → `{"ok":true}`; `/api/jobs` POST/GET/DELETE with
-  400-validation on malformed ids
-- Browser E2E (Playwright + Chromium) — ✅ 8/8 steps, **zero console errors**:
-  1. app mounts, all12 sample thumbnails load
-  2. source upload → MediaPipe WASM + model detect (`1 face detected`)
-  3. target upload → `3 faces detected`
-  4. **image swap** → result PNG + Download
-  5. job rows persisted to PostgreSQL (verified through `/api/jobs`)
-  6. **video mode** → sample clip analyzed (`60` frames)
-  7. **video swap** → re-encoded H.264 result + Download
-  8. result blobs captured and pixel-diffed:
-     - image: changes confined to the three face regions (4.2% of pixels,
-       background untouched)
-     - video: face region rewritten (4.4% pixels changed) + stream re-encoded
+|---|---|
+| `public/wasm/*` | Copied from `@mediapipe/tasks-vision` — loader and binary from the same build |
+| `public/face.task` | MediaPipe `face_landmarker.task` float16 v1 · sha256 `64184e…bc9ff` |
+| `public/face*.jpg`, `scene*.jpg` | Generated sample photography |
+| `public/clip*.mp4` | Encoded from the sample scenes (H.264 + 440 Hz tone) |
+| `public/mesh.jpg` | Generated stage artwork |
