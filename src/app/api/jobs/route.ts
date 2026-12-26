@@ -1,4 +1,3 @@
-import { db } from "@/db";
 import { jobs } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -24,6 +23,7 @@ export async function POST(req: Request) {
     )
   )
     return new Response(null, { status: 400 });
+  const { db } = await import("@/db");
   const values = { id, state, frame, total, updated: new Date() };
   await db
     .insert(jobs)
@@ -34,12 +34,16 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("id") || "";
   if (!valid(id)) return new Response(null, { status: 400 });
+  const { db } = await import("@/db");
   return Response.json(
     (await db.select().from(jobs).where(eq(jobs.id, id)))[0] || null,
   );
 }
 export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get("id") || "";
-  if (valid(id)) await db.delete(jobs).where(eq(jobs.id, id));
+  if (valid(id)) {
+    const { db } = await import("@/db");
+    await db.delete(jobs).where(eq(jobs.id, id));
+  }
   return new Response(null, { status: 204 });
 }
